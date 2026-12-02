@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Finances</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>Finances</h1>
+    <div class="topbar-controls">
+      <label class="field-inline">
+        <span>Month</span>
+        <input type="month" id="month-picker" />
+      </label>
+      <label class="field-inline">
+        <span>Currency</span>
+        <select id="currency">
+          <option value="USD">USD $</option>
+          <option value="EUR">EUR €</option>
+          <option value="GBP">GBP £</option>
+          <option value="INR">INR ₹</option>
+          <option value="PKR">PKR ₨</option>
+          <option value="AED">AED</option>
+          <option value="SAR">SAR</option>
+          <option value="BDT">BDT ৳</option>
+          <option value="CAD">CAD $</option>
+          <option value="AUD">AUD $</option>
+        </select>
+      </label>
+      <button id="theme-toggle" class="btn ghost" type="button" aria-label="Toggle dark mode">Dark</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="dashboard" role="tab">Dashboard</button>
+    <button class="tab" data-tab="transactions" role="tab">Transactions</button>
+    <button class="tab" data-tab="savings" role="tab">Savings</button>
+    <button class="tab" data-tab="data" role="tab">Data</button>
+  </nav>
+
+  <main>
+    <!-- DASHBOARD -->
+    <section id="tab-dashboard" class="panel active">
+      <div class="stats">
+        <div class="stat"><div class="stat-label">Income</div><div class="stat-value" id="stat-income">0</div></div>
+        <div class="stat"><div class="stat-label">Expenses</div><div class="stat-value" id="stat-expense">0</div></div>
+        <div class="stat"><div class="stat-label">Net this month</div><div class="stat-value" id="stat-net">0</div><div class="stat-sub" id="stat-rate"></div></div>
+        <div class="stat"><div class="stat-label">Total saved</div><div class="stat-value" id="stat-saved">0</div><div class="stat-sub" id="stat-saved-sub"></div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Income vs expenses</h2>
+            <div class="legend">
+              <span class="legend-item"><i class="swatch s-income"></i>Income</span>
+              <span class="legend-item"><i class="swatch s-expense"></i>Expenses</span>
+            </div>
+          </div>
+          <p class="card-sub">Last 6 months</p>
+          <div id="trend-chart" class="chart"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Spending by category</h2></div>
+          <p class="card-sub" id="cat-sub">This month</p>
+          <div id="category-chart" class="chart"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>Quick add</h2></div>
+          <form id="quick-form" class="form-grid"></form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Savings goals</h2><button class="btn ghost small" data-goto="savings">Manage</button></div>
+          <div id="goals-mini"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Budgets this month</h2><button class="btn ghost small" data-goto="data">Edit budgets</button></div>
+        <div id="budgets-list"></div>
+      </div>
+    </section>
+
+    <!-- TRANSACTIONS -->
+    <section id="tab-transactions" class="panel">
+      <div class="card">
+        <div class="card-head"><h2 id="tx-form-title">Add transaction</h2></div>
+        <form id="tx-form" class="form-grid"></form>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Transactions</h2>
+          <div class="filters">
+            <select id="filter-type">
+              <option value="all">All types</option>
+              <option value="expense">Expenses</option>
+              <option value="income">Income</option>
+            </select>
+            <select id="filter-category"><option value="all">All categories</option></select>
+            <input type="search" id="filter-search" placeholder="Search notes…" />
+            <label class="check"><input type="checkbox" id="filter-allmonths" /> All months</label>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="tx-table">
+            <thead><tr><th>Date</th><th>Category</th><th>Note</th><th class="num">Amount</th><th></th></tr></thead>
+            <tbody id="tx-body"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="tx-empty" hidden>No transactions yet. Add one above.</p>
+      </div>
+    </section>
+
+    <!-- SAVINGS -->
+    <section id="tab-savings" class="panel">
+      <div class="card">
+        <div class="card-head"><h2>New savings goal</h2></div>
+        <form id="goal-form" class="form-grid">
+          <label>Name<input name="name" required placeholder="Emergency fund" /></label>
+          <label>Target amount<input name="target" type="number" step="0.01" min="0.01" required /></label>
+          <label>Starting amount<input name="start" type="number" step="0.01" min="0" value="0" /></label>
+          <label>Target date (optional)<input name="deadline" type="date" /></label>
+          <div class="form-actions"><button class="btn primary" type="submit">Create goal</button></div>
+        </form>
+      </div>
+      <div id="goals-list" class="goals"></div>
+    </section>
+
+    <!-- DATA -->
+    <section id="tab-data" class="panel">
+      <div class="card">
+        <div class="card-head"><h2>Categories &amp; monthly budgets</h2></div>
+        <p class="card-sub">Set an optional monthly limit for each expense category.</p>
+        <div id="category-editor"></div>
+        <form id="add-category-form" class="inline-form">
+          <input name="name" placeholder="New category" required />
+          <select name="type"><option value="expense">Expense</option><option value="income">Income</option></select>
+          <button class="btn" type="submit">Add category</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Backup &amp; export</h2></div>
+        <p class="card-sub">Your data is stored only in this browser. Export a backup regularly.</p>
+        <div class="btn-row">
+          <button class="btn" id="export-json">Download backup (JSON)</button>
+          <button class="btn" id="export-csv">Export transactions (CSV)</button>
+          <label class="btn">Restore backup<input type="file" id="import-json" accept="application/json" hidden /></label>
+          <button class="btn danger" id="reset-all">Erase all data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
