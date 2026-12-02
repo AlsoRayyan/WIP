@@ -16,7 +16,9 @@ Open `index.html` in any modern browser. That's it.
 - **Savings goals**: set a target and an optional target date, then record deposits and withdrawals. It shows how much to save per month to hit the date.
 - **Budgets & categories**: add or rename categories, pick colors and set monthly spending limits.
 - **Backup**: download or restore a JSON backup, or export transactions to CSV.
-- Multiple currencies and a light/dark theme.
+- **Currencies**: Maldivian Rufiyaa (MVR) is the main currency by default (you can change it in the top bar).
+- **Dollar savings**: a separate USD savings section with its own goals and totals. Its value in MVR is shown using an exchange rate you can edit in the Data tab (default 1 USD = 15.42 MVR).
+- Light/dark theme.
 
 ## Your data
 

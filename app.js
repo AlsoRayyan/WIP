@@ -29,7 +29,9 @@
 
   function freshState() {
     return {
-      currency: 'USD',
+      version: 2,
+      currency: 'MVR',
+      usdRate: 15.42, // main-currency units per 1 USD
       categories: DEFAULT_CATEGORIES.map((c) => ({ ...c, id: uid() })),
       transactions: [],
       goals: [],
@@ -50,11 +52,16 @@
   function normalize(s) {
     const base = freshState();
     if (!s || typeof s !== 'object') return base;
+    // v1 -> v2: switch the main currency to MVR (v1 defaulted to USD)
+    const upgrading = !s.version;
+    const currency = upgrading ? 'MVR' : (typeof s.currency === 'string' ? s.currency : base.currency);
     return {
-      currency: typeof s.currency === 'string' ? s.currency : base.currency,
+      version: 2,
+      currency,
+      usdRate: Number(s.usdRate) > 0 ? Number(s.usdRate) : base.usdRate,
       categories: Array.isArray(s.categories) && s.categories.length ? s.categories : base.categories,
       transactions: Array.isArray(s.transactions) ? s.transactions : [],
-      goals: Array.isArray(s.goals) ? s.goals.map((g) => ({ contributions: [], ...g })) : [],
+      goals: Array.isArray(s.goals) ? s.goals.map((g) => ({ contributions: [], ...g, currency: g.currency || currency })) : [],
     };
   }
 
@@ -77,12 +84,12 @@
   function money(n, opts = {}) {
     try {
       return new Intl.NumberFormat(undefined, {
-        style: 'currency', currency: state.currency,
+        style: 'currency', currency: opts.currency || state.currency,
         maximumFractionDigits: opts.compact ? 1 : 2,
         notation: opts.compact ? 'compact' : 'standard',
       }).format(n);
     } catch {
-      return `${state.currency} ${n.toFixed(2)}`;
+      return `${opts.currency || state.currency} ${n.toFixed(2)}`;
     }
   }
 
@@ -109,6 +116,8 @@
     toast._t = setTimeout(() => (t.hidden = true), 2200);
   }
 
+  const isUsdGoal = (g) => g.currency === 'USD' && state.currency !== 'USD';
+  const gm = (g, n, opts = {}) => money(n, { ...opts, currency: g.currency });
   const goalSaved = (g) => round2(g.contributions.reduce((s, c) => s + c.amount, 0));
 
   function monthTotals(ym) {
@@ -218,12 +227,19 @@
     netEl.className = 'stat-value ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : '');
     $('#stat-rate').textContent = income > 0 ? `Saving rate ${Math.round((net / income) * 100)}%` : '';
 
-    const totalSaved = state.goals.reduce((s, g) => s + goalSaved(g), 0);
-    const totalTarget = state.goals.reduce((s, g) => s + g.target, 0);
-    $('#stat-saved').textContent = money(totalSaved);
-    $('#stat-saved-sub').textContent = state.goals.length
-      ? `${Math.round((totalSaved / (totalTarget || 1)) * 100)}% of ${money(totalTarget, { compact: true })} across ${state.goals.length} goal${state.goals.length > 1 ? 's' : ''}`
-      : 'No goals yet';
+    const segStat = (goals, cur, valEl, subEl) => {
+      const saved = round2(goals.reduce((t, g) => t + goalSaved(g), 0));
+      const target = goals.reduce((t, g) => t + g.target, 0);
+      $(valEl).textContent = money(saved, { currency: cur });
+      const parts = [];
+      if (goals.length) parts.push(`${Math.round((saved / (target || 1)) * 100)}% of ${money(target, { currency: cur, compact: true })}`);
+      if (cur === 'USD' && state.currency !== 'USD' && saved) parts.push(`≈ ${money(saved * state.usdRate, { compact: true })}`);
+      $(subEl).textContent = parts.join(' · ') || 'No goals yet';
+    };
+    segStat(state.goals.filter((g) => !isUsdGoal(g)), state.currency, '#stat-saved', '#stat-saved-sub');
+    segStat(state.goals.filter(isUsdGoal), 'USD', '#stat-usd', '#stat-usd-sub');
+    $('#stat-saved-label').textContent = `Savings (${state.currency})`;
+    $('#stat-usd-tile').hidden = state.currency === 'USD';
   }
 
   function niceMax(v) {
@@ -358,14 +374,19 @@
       el.innerHTML = '<p class="muted">No savings goals yet. Create one in the Savings tab.</p>';
       return;
     }
-    el.innerHTML = state.goals.map((g) => {
+    const item = (g) => {
       const saved = goalSaved(g);
       const pct = g.target > 0 ? (saved / g.target) * 100 : 0;
       return `<div class="goal-mini">
-        <div class="row-between"><span>${esc(g.name)}</span><span>${esc(money(saved))} / ${esc(money(g.target))}</span></div>
+        <div class="row-between"><span>${esc(g.name)}</span><span>${esc(gm(g, saved))} / ${esc(gm(g, g.target))}</span></div>
         <div class="progress ${progressClass(pct)}"><div style="width:${Math.min(pct, 100)}%"></div></div>
       </div>`;
-    }).join('');
+    };
+    const main = state.goals.filter((g) => !isUsdGoal(g));
+    const usd = state.goals.filter(isUsdGoal);
+    const head = (t) => `<div class="seg-head">${t}</div>`;
+    el.innerHTML = (main.length ? head(`${esc(state.currency)} savings`) + main.map(item).join('') : '')
+      + (usd.length ? head('Dollar savings (USD)') + usd.map(item).join('') : '');
   }
 
   // ---------- transactions tab ----------
@@ -413,7 +434,8 @@
       el.innerHTML = '<div class="card"><p class="empty">No goals yet. Create your first savings goal above.</p></div>';
       return;
     }
-    el.innerHTML = state.goals.map((g) => {
+    const card = (g) => {
+      const money = (n, o) => gm(g, n, o);
       const saved = goalSaved(g);
       const pct = g.target > 0 ? (saved / g.target) * 100 : 0;
       const remaining = Math.max(0, g.target - saved);
@@ -448,7 +470,17 @@
         </form>
         ${history ? `<div class="goal-history">${history}</div>` : ''}
       </div>`;
-    }).join('');
+    };
+    const segment = (title, goals, cur) => {
+      const total = round2(goals.reduce((t, g) => t + goalSaved(g), 0));
+      const conv = cur === 'USD' && state.currency !== 'USD' && total ? ` <span class="muted">≈ ${esc(money(total * state.usdRate))}</span>` : '';
+      return `<div class="segment">
+        <div class="segment-head"><h2>${esc(title)}</h2><div><strong>${esc(money(total, { currency: cur }))}</strong>${conv}</div></div>
+        ${goals.length ? `<div class="goals">${goals.map(card).join('')}</div>` : '<p class="muted">No goals in this segment yet.</p>'}
+      </div>`;
+    };
+    el.innerHTML = segment(`${state.currency} savings`, state.goals.filter((g) => !isUsdGoal(g)), state.currency)
+      + (state.currency !== 'USD' ? segment('Dollar savings (USD)', state.goals.filter(isUsdGoal), 'USD') : '');
   }
 
   // ---------- data tab ----------
@@ -484,6 +516,13 @@
   function renderAll() {
     $('#month-picker').value = ui.month;
     $('#currency').value = state.currency;
+    const gc = $('#goal-currency');
+    const prev = gc.value;
+    gc.innerHTML = `<option value="${esc(state.currency)}">${esc(state.currency)}</option>` + (state.currency !== 'USD' ? '<option value="USD">USD (dollars)</option>' : '');
+    if ([...gc.options].some((o) => o.value === prev)) gc.value = prev;
+    $('#usd-rate').value = state.usdRate;
+    $('#rate-label').textContent = `${state.currency} per 1 USD`;
+    $('#rate-card').hidden = state.currency === 'USD';
     renderStats();
     renderTrendChart();
     renderCategoryChart();
@@ -528,7 +567,17 @@
     $('#month-picker').addEventListener('change', (e) => {
       if (e.target.value) { ui.month = e.target.value; renderAll(); }
     });
-    $('#currency').addEventListener('change', (e) => { state.currency = e.target.value; save(); renderAll(); });
+    $('#currency').addEventListener('change', (e) => {
+      const old = state.currency;
+      state.currency = e.target.value;
+      // goals in the old main currency follow the new main currency; USD goals stay USD
+      state.goals.forEach((g) => { if (g.currency === old) g.currency = state.currency; });
+      save(); renderAll();
+    });
+    $('#usd-rate').addEventListener('change', (e) => {
+      const v = parseFloat(e.target.value);
+      if (v > 0) { state.usdRate = v; save(); renderAll(); } else e.target.value = state.usdRate;
+    });
 
     // forms
     renderQuickForm();
@@ -577,7 +626,7 @@
       const target = round2(parseFloat(f.target.value));
       const start = round2(parseFloat(f.start.value) || 0);
       if (!(target > 0)) return toast('Enter a target greater than 0');
-      const g = { id: uid(), name: f.name.value.trim(), target, deadline: f.deadline.value || null, contributions: [] };
+      const g = { id: uid(), name: f.name.value.trim(), currency: f.currency.value || state.currency, target, deadline: f.deadline.value || null, contributions: [] };
       if (start > 0) g.contributions.push({ amount: start, date: todayISO(), note: 'Starting amount' });
       state.goals.push(g);
       save();
@@ -596,7 +645,7 @@
       if (dir < 0 && amount > goalSaved(g)) return toast("Can't withdraw more than is saved");
       g.contributions.push({ amount: dir * amount, date: todayISO(), note: dir > 0 ? '' : 'Withdrawal' });
       save();
-      toast(dir > 0 ? `Deposited ${money(amount)} to ${g.name}` : `Withdrew ${money(amount)} from ${g.name}`);
+      toast(dir > 0 ? `Deposited ${gm(g, amount)} to ${g.name}` : `Withdrew ${gm(g, amount)} from ${g.name}`);
       renderAll();
     });
 
